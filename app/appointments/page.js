@@ -10,8 +10,17 @@ import { STATUS } from "@/lib/rules";
 
 function List({ initial }) {
   const [filter, setFilter] = useState(initial);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
   const { data, error, reload } = useApi(`appointments?${new URLSearchParams(filter)}`);
   if (!data) return <Loading error={error} />;
+  // Search by patient name, phone, token, doctor, reason or status; or pick one status.
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = data.appointments.filter((a) => {
+    if (status && a.status !== status) return false;
+    const text = [a.patient_name, a.phone, `#${a.token}`, a.doctor_name, a.reason, STATUS[a.status]].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
   const set = (change) => setFilter({ date: data.day, doctor: data.doctor, ...change });
   return (
     <>
@@ -32,10 +41,20 @@ function List({ initial }) {
             {data.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
+        <div className="actions" style={{ marginBottom: ".75rem" }}>
+          <input type="search" placeholder="Search patient, phone, token or status…" value={search}
+            onChange={(e) => setSearch(e.target.value)} style={{ width: 320 }} />
+          <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 200 }}>
+            <option value="">All statuses</option>
+            {Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          {(search || status) && <button className="btn sm" onClick={() => { setSearch(""); setStatus(""); }}>Clear</button>}
+          <span className="muted small">Showing {shown.length} of {data.appointments.length}</span>
+        </div>
         <table>
           <thead><tr><th>Token</th><th>Time</th><th>Patient</th><th>Doctor</th><th>Reason</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            {data.appointments.map((a) => (
+            {shown.map((a) => (
               <tr key={a.id}>
                 <td><span className="token">#{a.token}</span></td>
                 <td>{a.time ? fmtTime(a.time) : <span className="muted">Walk-in</span>}</td>
@@ -46,7 +65,7 @@ function List({ initial }) {
                 <td className="num"><StatusButtons a={a} onDone={reload} /></td>
               </tr>
             ))}
-            {!data.appointments.length && <tr><td colSpan={7} className="empty">No appointments on this day.</td></tr>}
+            {!shown.length && <tr><td colSpan={7} className="empty">{data.appointments.length ? "No appointments match your search." : "No appointments on this day."}</td></tr>}
           </tbody>
         </table>
       </div>
